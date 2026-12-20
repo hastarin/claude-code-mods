@@ -1,6 +1,6 @@
 {
   "name": "cache-keepalive",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "Keeps the prompt cache warm while the session waits on background work",
   "author": { "name": "RichardJSun" },
   "repository": "https://github.com/RichardJSun/claude-code-mods",
