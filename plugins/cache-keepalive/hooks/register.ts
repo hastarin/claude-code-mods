@@ -54,7 +54,7 @@ function inOverage(limits: { percentUsed: number }[]) {
   return limits.some(l => l.percentUsed >= 100)
 }
 
-const isOn = (v:string | undefined) => ['1', 'true', 'yes', 'on'].includes((v ?? '').toLowerCase())
+const isOn = (v: string | undefined) => ['1', 'true', 'yes', 'on'].includes((v ?? '').toLowerCase())
 const isTtl = (v: unknown): v is '5m' | '1h' => v === '5m' || v === '1h'
 
 // The TTL the engine picks, by its overrides in its own order, since the API does not report it.
@@ -66,7 +66,8 @@ async function cacheTtl($: Engine, limits: { kind: string }[]) {
   if (isTtl(env)) return env
   const setting = await $.settings.read({ key: 'promptCacheTtl' })
   if (isTtl(setting)) return setting
-  if (isOn(await $.env.get('ENABLE_PROMPT_CACHING_1H'))) return '1h'
+  // The docs mark the Bedrock variable deprecated in favour of the general one, but the engine still lists it
+  if (isOn(await $.env.get('ENABLE_PROMPT_CACHING_1H')) || isOn(await $.env.get('ENABLE_PROMPT_CACHING_1H_BEDROCK'))) return '1h'
   return limits.some(l => l.kind === 'five_hour' || l.kind === 'seven_day') ? '1h' : '5m'
 }
 
@@ -151,8 +152,12 @@ async function compact($: Engine) {
 }
 
 async function refusal($: Engine) {
-  const { context: ctx } = await $.session.usage()
-  const why = armed ? 'the cache has expired' : 'no wait is armed, so the cache may be cold'
+  const { context: ctx, rateLimits } = await $.session.usage()
+  // The same checks that keep a Stop from arming, so the reply gives the reason the status bar does
+  const why = armed ? 'the cache has expired'
+    : inOverage(rateLimits) ? 'the account is in overage, which switches the cache TTL to 5 minutes'
+    : await cacheTtl($, rateLimits) === '5m' ? 'the cache TTL is 5 minutes, and the pings keep only the 1h one warm'
+    : 'no wait is armed, so the cache may be cold'
   return `Not pinging: ${why}. A miss re-writes the whole context, about ${WRITE_MULT * (ctx.tokens ?? 0)} token-equivalents. Use /keepalive force to ping anyway.`
 }
 

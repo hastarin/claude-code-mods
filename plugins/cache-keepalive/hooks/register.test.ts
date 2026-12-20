@@ -100,6 +100,25 @@ test('/keepalive refuses and names the cost when no wait is armed', async ($, on
   expect(text).toContain('/keepalive force')
 })
 
+test('/keepalive names the 5m cache TTL when that keeps the mod off', async ($, on) => {
+  const { seen } = engine(on)
+  seen.rateLimits = []
+  await $.classic.Stop({ background_tasks: [task] } as never)
+  const { text } = await keepalive($)
+  expect(seen.forks).toBe(0)
+  expect(text).toContain('the cache TTL is 5 minutes')
+  expect(text).toContain('/keepalive force')
+})
+
+test('/keepalive names overage when that keeps the mod off', async ($, on) => {
+  const { seen } = engine(on)
+  seen.rateLimits = [{ kind: 'five_hour', percentUsed: 100 }]
+  await $.classic.Stop({ background_tasks: [task] } as never)
+  const { text } = await keepalive($)
+  expect(seen.forks).toBe(0)
+  expect(text).toContain('overage')
+})
+
 test('/keepalive refuses once an armed wait has expired', async ($, on) => {
   const { seen, clock } = engine(on)
   await $.classic.Stop({ background_tasks: [task] } as never)
@@ -425,6 +444,10 @@ test('CLAUDE_CODE_PROMPT_CACHE_TTL wins over the promptCacheTtl setting', async 
 
 test('ENABLE_PROMPT_CACHING_1H arms without a subscription', async ($, on) => {
   expect((await armsWith($, on, seen => { noSubscription(seen); seen.env.ENABLE_PROMPT_CACHING_1H = 'true' })).forks).toBe(1)
+})
+
+test('the deprecated ENABLE_PROMPT_CACHING_1H_BEDROCK arms without a subscription', async ($, on) => {
+  expect((await armsWith($, on, seen => { noSubscription(seen); seen.env.ENABLE_PROMPT_CACHING_1H_BEDROCK = '1' })).forks).toBe(1)
 })
 
 test('FORCE_PROMPT_CACHING_5M wins over ENABLE_PROMPT_CACHING_1H', async ($, on) => {
